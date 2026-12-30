@@ -1,0 +1,9 @@
+project_id = "amee-bookings"
+[auth]
+enable_signup = false
+minimum_password_length = 14
+password_requirements = "lower_upper_letters_digits_symbols"
+[functions.notify]
+verify_jwt = true
+[functions.invite]
+verify_jwt = false

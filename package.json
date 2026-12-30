@@ -1,0 +1,24 @@
+{
+  "name": "amee-booking",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "node build.mjs && node dbtest.mjs && node test.mjs",
+    "build": "node build.mjs",
+    "pilot": "node pilot.mjs",
+    "mobile": "node mobiletest.mjs",
+    "two": "node twotest.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@supabase/supabase-js": "^2.121.0",
+    "csv-parse": "^7.0.3",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.1",
+    "pngjs": "^7.0.0"
+  }
+}
