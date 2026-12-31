@@ -1,4 +1,4 @@
-const cacheName='amee-shell-6'
+const cacheName='amee-shell-7'
 const assets=['./','./style.css','./app.js','./192.png','./512.png','./manifest.webmanifest']
 self.addEventListener('install',e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(assets).then(()=>self.skipWaiting()))))
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k==='amee1'||k.startsWith('amee-shell-')&&k!==cacheName).map(k=>caches.delete(k))))))

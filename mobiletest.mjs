@@ -16,6 +16,10 @@ for(const [width,height] of [[320,568],[375,667],[390,844],[393,852],[430,932],[
   assert.deepEqual(overflow,[],screen+' '+width+' '+JSON.stringify(overflow))
  }
  await tap('page:0');await tap('filter:');await check('month')
+ await tap('page:3');await tap('theme');await tap('mode:dark');await tap('page:0')
+ await check('dark month')
+ assert.equal(await p.locator('.grid').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(51, 40, 49)')
+ await tap('page:3');await tap('theme');await tap('mode:light');await tap('page:0')
  await tap('date:2026-12-29');await check('past')
  await tap('today');await tap('new');await check('edit')
  await tap('close');await tap('page:1');await check('history')

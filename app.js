@@ -102,8 +102,11 @@ function render(){
  const current=today()
  let grid=page?'':Array.from({length:month(shift(start,35))===m?42:35},(_,i)=>{
  let d=shift(start,i)
- const appointments=on(d).filter(isBooking),ids=[...new Set(appointments.map(r=>r.assigned_to))].sort()
- return `<button class="cell ${month(d)!==m?'muted':''} ${d===selected?'picked':''} ${d===current?'today':''}" data-a="date:${d}" aria-label="${fmt(d)}"><span>${day(d)}</span><div>${ids.map(bar).join('')}</div><small>${appointments.length?appointments.length+' ca':''}</small></button>`
+ const entries=on(d)
+ const off=entries.some(r=>r.entry_type==='off')
+ const ids=[...new Set(entries.filter(isBooking).map(r=>r.assigned_to))].sort()
+ const description=[fmt(d),off?'Ngày nghỉ':'',...ids.map(name)].filter(Boolean).join(', ')
+ return `<button class="cell ${off?'off':''} ${month(d)!==m?'muted':''} ${d===selected?'picked':''} ${d===current?'today':''}" data-a="date:${d}" aria-label="${description}" aria-pressed="${d===selected}"><span>${day(d)}</span><div>${ids.map(bar).join('')}</div></button>`
  }).join('')
  const sorted=[me,...team.filter(t=>t.id!==me.id)]
  main.innerHTML=`<header><section>${brand}<div class="row">${DEMO?'<small class="demo">Bản mẫu</small>':''}${btn('account',`<b class="avatar ${color(me.id)}">${esc(me.display_name.slice(0,1)+me.display_name.slice(-1))}</b><span>${name(me.id)}</span>${icon('down')}`,'profile','Tài khoản')}</div></section></header><nav>${nav}</nav>
