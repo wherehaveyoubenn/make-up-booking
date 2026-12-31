@@ -214,3 +214,5 @@ textarea{min-height:80px;resize:vertical}
  article{padding-bottom:calc(65px + env(safe-area-inset-bottom))}
 }
 [hidden]{display:none!important}
+
+.member.line{flex-wrap:wrap;gap:8px}.member.line b{overflow-wrap:anywhere;flex:1 1 110px}.danger.border{color:#cc3655;border-color:currentColor}.profile span{max-width:28vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

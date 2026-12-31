@@ -40,6 +40,8 @@ const phone=async (id,width)=>{
    const table=path.split('/').pop()
    if(table==='bookings')return query('select b.*, b.booking_date::text as booking_date from bookings b');if(['profiles','inbox','bug_reports'].includes(table))return query('select * from '+table)
    const body=req.postDataJSON()
+   if(table==='rename_member'){await query('select rename_member($1,$2)',[body.uid,body.n]);return {}}
+   if(table==='delete_booking'){await query('select delete_booking($1,$2)',[body.bid,body.expected_version]);return {}}
    if(table==='monthly')return (await query('select monthly($1,$2) as x',[body.m,body.worker]))[0].x
    if(table==='save_booking'){await query('select save_booking($1)',[JSON.stringify(body.p)]);return {}}
    throw Error(path)
@@ -53,6 +55,11 @@ const phone=async (id,width)=>{
 }
 const lead=await phone(one,375),artist=await phone(two,430)
 const tap=(p,a)=>p.tap('[data-a="'+a+'"]')
+let reads=0
+lead.on('request',req=>{if(req.url().includes('/rest/v1/'))reads++})
+await tap(lead,'date:2097-03-05');await tap(lead,'date:2097-03-04')
+await tap(lead,'filter:'+two);await tap(lead,'filter:'+one)
+assert.equal(reads,0)
 await tap(lead,'new')
 await lead.selectOption('[name=assigned_to]',two)
 await lead.fill('[name=phone]','0900123456');await lead.fill('[name=customer_name]','Test')
@@ -71,5 +78,16 @@ await artist.getByText('Hủy / Boom',{exact:true}).tap()
 await artist.getByText('Khách boom',{exact:true}).tap()
 await artist.locator('.card .cancelled').waitFor()
 await tap(lead,'page:2');await lead.getByText(/Khách boom/).waitFor()
+await tap(lead,'page:3')
+await tap(lead,'rename:'+two)
+await lead.fill('[name=display_name]','An')
+await lead.tap('#rename button')
+await lead.getByText('An · Thợ',{exact:true}).waitFor()
+await tap(lead,'page:0')
+await lead.tap('.card')
+lead.removeAllListeners('dialog')
+lead.once('dialog',d=>d.accept())
+await lead.getByText('Xóa ca',{exact:true}).tap()
+await lead.locator('.card').waitFor({state:'detached'})
 console.log('Two isolated WebKit sessions with local mock Auth/REST and PostgreSQL OK')
 }finally{await browser.close();await db.close()}

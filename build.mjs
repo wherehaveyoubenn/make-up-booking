@@ -2,7 +2,7 @@ import {build} from 'esbuild'
 import fs from 'node:fs'
 import {PNG} from 'pngjs'
 const read=p=>fs.readFileSync(p,'utf8')
-const shell=`<!doctype html><html lang="vi"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Amee Bookings</title><meta name="theme-color" content="#792e50"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="192.png"><link rel="stylesheet" href="style.css"><body><main></main><dialog></dialog><output></output><script src="app.js"></script></body></html>`
+const shell=`<!doctype html><html lang="vi"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Amee Bookings</title><meta name="theme-color" content="#792e50"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="192.png"><link rel="stylesheet" href="style.css"><body><main><section class="login" role="status"><div class="brand">Amee Bookings</div><p>Đang tải lịch…</p></section></main><dialog></dialog><output></output><script src="app.js"></script></body></html>`
 for(const size of [192,512]){
  const png=new PNG({width:size,height:size})
  for(let i=0;i<size*size;i++){
