@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import {build} from 'esbuild'
 import fs from 'node:fs'
 import {PNG} from 'pngjs'
@@ -15,5 +16,11 @@ for(const demo of [false,true]){
  if(demo&&(process.env.PILOT_DIR||!fs.existsSync('local/history.json')))continue
  const folder=process.env.PILOT_DIR||'public';if(process.env.SUPABASE_PUBLISHABLE_KEY&&!/^sb_publishable_[a-z0-9_-]+$/i.test(process.env.SUPABASE_PUBLISHABLE_KEY))throw Error('Chỉ dùng publishable key');const result=await build({entryPoints:['app.js'],bundle:true,write:false,minify:true,define:{DEMO:String(demo),HISTORY:demo?read('local/history.json'):'[]',CONFIG:JSON.stringify([process.env.SUPABASE_URL,process.env.SUPABASE_PUBLISHABLE_KEY,process.env.VAPID_PUBLIC_KEY])}})
  if(demo)fs.writeFileSync('Amee Bookings.html',shell.replace(/<link.*?<body>/,'<style>'+read('public/style.css')+'</style><body>').replace('<script src="app.js">',()=>'<script>'+result.outputFiles[0].text))
- else{fs.writeFileSync(folder+'/index.html',shell);fs.writeFileSync(folder+'/app.js',result.outputFiles[0].contents)}
+ else{
+  const js=result.outputFiles[0].contents
+  const release=createHash('sha256').update(shell).update(js).update(read('public/style.css')).update(read('public/sw.js')).digest('hex').slice(0,12)
+  const html=shell.replace('style.css','style.css?v='+release).replace('app.js','app.js?v='+release)
+  fs.writeFileSync(folder+'/index.html',html)
+  fs.writeFileSync(folder+'/app.js',js)
+ }
 }

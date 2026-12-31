@@ -87,6 +87,7 @@ const clock=()=>new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Ho_Chi_Min
 function settings(){
  const items=[['account','people','Tài khoản'],['palette','theme','Màu chấm của tôi '+bar(me.id)],['theme','theme','Giao diện'],['bell','bell','Thông báo'],['report','report','Báo lỗi']]
  return `<section class="settings">${items.map(([a,i,t])=>btn(a,icon(i)+t+icon('right'))).join('')}</section>
+ ${release?btn('upgrade','Kiểm tra cập nhật · '+release,'border'):''}
  ${lead()?`<div class="line subtitle"><h2>Thành viên</h2>${btn('invite','Mời thợ','border')}</div>${team.map(t=>`<section class="member line"><b>${name(t.id)} · ${t.role==='lead'?'Quản trị viên':'Thợ'}</b>${btn('rename:'+t.id,'Đổi tên','border')}${t.role==='artist'?btn('toggle:'+t.id,t.is_active?'Khóa tài khoản':'Kích hoạt','border'):''}</section>`).join('')}${reports.length?'<h2>Báo lỗi đã nhận</h2>'+reports.map(x=>'<section class="member">'+name(x.author)+' · '+esc(x.body)+'</section>').join(''):''}`:''}`
 }
 let feedPage=0,readFilter='all'
@@ -285,6 +286,7 @@ async function action(a,id){
  if(['whole','page','today','prev','next'].includes(a))historyDate=''
  switch(a){
  case 'whole':offset=0;break
+ case 'upgrade':return checkRelease(true)
  case 'retry':return refresh()
  case 'close':return modal.close()
  case 'demo':if(DEMO)return demo();return
@@ -379,6 +381,24 @@ document.onsubmit=async e=>{
  modal.close();await refresh();toast(DEMO?'Đã thêm thợ mẫu':'Đã mời thợ')}
  }catch(e){fail(e)}finally{b.disabled=false}
 }
+const release=new URL(document.currentScript?.src||location.href,location.href).searchParams.get('v')
+let checking=false
+async function checkRelease(manual=false){
+ if(!release||checking||document.hidden)return
+ checking=true
+ try{
+  const response=await fetch('./index.html',{cache:'no-store'})
+  if(!response.ok)throw Error()
+  const latest=(await response.text()).match(/app\.js\?v=([a-z0-9]+)/)?.[1]
+  if(!latest)throw Error()
+  if(latest!==release){
+   if(modal.open||document.querySelector('#login'))return
+   location.reload()
+  }else if(manual)toast('Bạn đang dùng bản mới nhất')
+ }catch{
+  if(manual)toast('Chưa kiểm tra được phiên bản. Vui lòng thử lại.')
+ }finally{checking=false}
+}
 async function init(){
  if(DEMO)return demo()
  const notice=document.createElement('div')
@@ -386,7 +406,7 @@ async function init(){
  const network=()=>{notice.textContent=navigator.onLine?'':'Đang mất mạng. Lịch chưa cập nhật, thay đổi chưa thể lưu.';if(navigator.onLine&&me)refresh().catch(fail)}
  window.addEventListener('online',network);window.addEventListener('offline',network);network()
  if('serviceWorker'in navigator){
- navigator.serviceWorker.register('./sw.js').catch(()=>toast('Không thể khởi động dịch vụ thông báo'))
+ navigator.serviceWorker.register('./sw.js?v='+release,{updateViaCache:'none'}).catch(()=>toast('Không thể khởi động dịch vụ thông báo'))
  navigator.serviceWorker.addEventListener('message',e=>{
   if(e.data?.day)pushDay=e.data.day
   if(me&&!modal.open)action('page',pushDay?'0':'2').catch(fail)
@@ -401,7 +421,8 @@ async function init(){
  if(!db){login();return toast('Chưa cấu hình Supabase cho bản này')}
  const invited=/type=(invite|recovery)/.test(location.hash)||location.search.includes('welcome=1');if(invited)history.replaceState(null,'',location.pathname)
  await refresh()
+ window.addEventListener('pageshow',e=>{if(e.persisted)checkRelease()})
  if(invited&&me)popup('Đặt mật khẩu',`<form id="password">${field('Ít nhất 14 ký tự','password','','password','required minlength=14')}<button class="primary">Lưu</button></form>`)
- document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('#phone'))modal.close();if(!document.hidden&&me)scheduleSync()})
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('#phone'))modal.close();if(!document.hidden&&me){scheduleSync();checkRelease()}})
 }
 init().catch(e=>{if(!me)login();fail(e)})
