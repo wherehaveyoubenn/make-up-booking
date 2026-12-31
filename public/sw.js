@@ -1,4 +1,4 @@
-const cacheName='amee-shell-7'
+const cacheName='amee-shell-8'
 const assets=['./','./style.css','./app.js','./192.png','./512.png','./manifest.webmanifest']
 self.addEventListener('install',e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(assets).then(()=>self.skipWaiting()))))
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k==='amee1'||k.startsWith('amee-shell-')&&k!==cacheName).map(k=>caches.delete(k))))))
@@ -18,7 +18,12 @@ self.addEventListener('notificationclick',e=>{
  e.waitUntil((async()=>{
   const windows=await clients.matchAll({type:'window',includeUncontrolled:true})
   const existing=windows.find(w=>w.url.startsWith(self.registration.scope))
-  if(existing){existing.postMessage('inbox');return existing.focus()}
-  return clients.openWindow('./?inbox=1')
+  const match=e.notification.body.match(/(\d{2})\/(\d{2})\/(\d{4})/)
+  const day=match?[match[3],match[2],match[1]].join('-'):''
+  if(existing){
+   existing.postMessage(day?{day}:'inbox')
+   return existing.focus()
+  }
+  return clients.openWindow(day?'./?day='+day:'./?inbox=1')
  })())
 })

@@ -246,3 +246,27 @@ textarea{min-height:80px;resize:vertical}
 [hidden]{display:none!important}
 
 .member.line{flex-wrap:wrap;gap:8px}.member.line b{overflow-wrap:anywhere;flex:1 1 110px}.danger.border{color:#cc3655;border-color:currentColor}.profile span{max-width:28vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.filters {justify-content:safe center;background:var(--soft);padding:4px;border-radius:16px;gap:3px}
+.filters button {flex:1 0 auto;max-width:180px;border:1px solid transparent;background:transparent;border-radius:13px}
+.filters .selected {background:var(--panel);border-color:var(--line);box-shadow:0 1px 5px #40112a12}
+.historyFilters {background:var(--panel);padding:10px;border-radius:16px;margin-bottom:12px;border:1px solid var(--line)}
+.historyFilters .scopes {display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+.historyFilters .scopes button {font-size:12px;padding:4px 0}
+.dayFilter label {display:flex;align-items:center;white-space:nowrap}
+.dayFilter input {min-width:0;width:145px;padding:5px}
+.dayFilter {gap:4px;flex-wrap:wrap}
+.notice {display:grid;width:100%;text-align:left;justify-content:stretch;gap:4px;padding:12px 14px;border-radius:0;line-height:1.35;border-bottom:1px solid var(--line)}
+.notice small {color:var(--grey)}
+.notice.unread {background:var(--accent);font-weight:600}
+.notice.unread small,.readall {color:var(--wine)}
+.readall {margin-left:auto;font-size:13px}
+#edit {gap:9px;margin:12px 0 0}
+#edit label {gap:4px;min-width:0;font-size:13px}
+#edit :is(input,textarea,select) {padding:7px 9px;min-height:39px;line-height:1.3}
+#edit .pair {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#edit .hint {color:var(--grey);font-size:12px}
+#edit .masked {-webkit-text-security:disc}
+#edit textarea {height:42px}
+#edit textarea:focus {height:70px}
+dialog:has(#edit) {padding:16px}

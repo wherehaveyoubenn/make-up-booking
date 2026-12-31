@@ -29,6 +29,7 @@ async function rpc(fn,p){return check(db.rpc(fn,p))}
 function login(){modal.close();
  main.innerHTML=`<section class="login">${brand}<h1>Đăng nhập</h1><p>Chỉ dành cho email đã được mời.</p><form id="login"><label>Email<input type=email name=email required autocomplete=username></label><label>Mật khẩu<input type=password name=password required autocomplete=current-password></label><button class="primary">Đăng nhập</button></form>${DEMO?btn('demo','Mở lại bản mẫu','border'):''}</section>`
 }
+let pushDay=''
 let revision=0,loadedMonth='',syncTimer
 function scheduleSync(){
  clearTimeout(syncTimer)
@@ -41,8 +42,9 @@ async function refresh(){
  const session=(await db.auth.getSession()).data.session
  if(!session){me=null;rows=[];team=[];return login()}
  if(me?.id!==session.user.id)filter=session.user.id
+ if(pushDay){selected=pushDay;filter='';page=0;pushDay=''}
  let m=month(selected)+'-01',start=shift(m,-week(m))
- let [members,data,counts,messages,bugs]=await Promise.all([check(db.from('profiles').select('*').order('role',{ascending:false}).order('display_name')),check(db.from('bookings').select('*').gte('booking_date',start).lt('booking_date',shift(start,42))),page===1?rpc('monthly',{m,worker:filter||null}):null,page===2?check(db.from('inbox').select('*').order('created_at',{ascending:false}).limit(60)):inbox,page===3?check(db.from('bug_reports').select('*').order('created_at',{ascending:false}).limit(30)):[]])
+ let [members,data,counts,messages,bugs]=await Promise.all([check(db.from('profiles').select('*').order('role',{ascending:false}).order('display_name')),check(db.from('bookings').select('*').gte('booking_date',start).lt('booking_date',shift(start,42))),page===1?rpc('monthly',{m,worker:filter||null}):null,page===2?loadFeed():inbox,page===3?check(db.from('bug_reports').select('*').order('created_at',{ascending:false}).limit(30)):[]])
  if(rev!==revision||month(m)!==month(selected))return
  me=members.find(x=>x.id===session.user.id&&x.is_active)
  if(!me){rows=[];team=[];login();await db.auth.signOut({scope:'local'});throw Error('Tài khoản chưa được cấp quyền')}
@@ -57,14 +59,14 @@ async function refresh(){
 const isBooking=r=>r.entry_type==='booking',time=r=>r.start_time?.slice(0,5)||'Cả ngày',qty=r=>r.quantity?r.quantity+' khách':'Chưa rõ số khách',label=r=>isBooking(r)?esc(r.customer_name)||'Chi tiết lịch hẹn':r.entry_type==='off'?'Ngày nghỉ':'Nghỉ trưa'
 const dotColor=id=>person(id)?.dot_color||(color(id)==='rose'?'#ca5285':'#239987')
 const statusText=r=>r.status==='cancelled'&&(r.cancel_kind==='boom'||(!r.cancel_kind&&/\bboom\b/i.test(r.notes)))?'Boom':states[r.status]
-const ranges=['Tất cả','Hoàn thành','Chưa làm','Hủy/Boom']
+const ranges=['Tất cả','Hoàn thành','Chưa làm','Hủy/Boom','Chưa xác nhận','Đã xác nhận']
 function logView(history){
- const filtered=history.filter(r=>[true,r.status==='completed',['confirmed','pending'].includes(r.status),r.status==='cancelled'][scope]).reverse()
+ const filtered=history.filter(r=>[true,r.status==='completed',['confirmed','pending'].includes(r.status),r.status==='cancelled',r.status==='pending',r.status==='confirmed'][scope]).reverse()
  const pages=Math.ceil(filtered.length/5)
  offset=Math.max(0,Math.min(offset,pages-1))
  const entries=filtered.slice(offset*5,offset*5+5)
- return `<div class="numbers"><section>Hoàn thành<b>${stats.total}</b></section><section>Khách đã làm<b>${stats.guests}</b></section><section>Hủy/Boom<b>${stats.cancelled}</b></section></div>
- <div class="scopes">${ranges.map((x,i)=>btn('scope:'+i,x,scope===i?'chosen':'')).join('')}</div>
+ return `<div class="numbers"><section>Hoàn thành<b>${stats.total}</b></section><section>Tổng số ca<b>${history.length}</b></section><section>Hủy/Boom<b>${stats.cancelled}</b></section></div>
+
  <section class="history">${entries.map(r=>btn('open:'+r.id,`<div><b>${fmt(r.booking_date)}</b> <span class="range">${time(r)} – ${r.end_time.slice(0,5)}</span><div class="row">${bar(r.assigned_to)}${name(r.assigned_to)} · ${qty(r)}</div></div><small class="${r.status}">${statusText(r)}</small>`,'log')).join('')||'<p>Không có lịch hẹn phù hợp.</p>'}
  ${pages>1?`<div class="pager"><button data-a="turn:-1" aria-label="Trang trước" ${offset?'':'disabled'}>${icon('left')}</button><span>Trang ${offset+1} / ${pages} · ${filtered.length} lịch</span><button data-a="turn:1" aria-label="Trang sau" ${offset+1<pages?'':'disabled'}>${icon('right')}</button></div>`:''}</section>
  ${DEMO&&(!filter||filter==='1')?'<p>Ca minh họa của Thợ 1 không tính vào lịch sử và thống kê.</p>':''}`
@@ -87,15 +89,80 @@ function settings(){
  return `<section class="settings">${items.map(([a,i,t])=>btn(a,icon(i)+t+icon('right'))).join('')}</section>
  ${lead()?`<div class="line subtitle"><h2>Thành viên</h2>${btn('invite','Mời thợ','border')}</div>${team.map(t=>`<section class="member line"><b>${name(t.id)} · ${t.role==='lead'?'Quản trị viên':'Thợ'}</b>${btn('rename:'+t.id,'Đổi tên','border')}${t.role==='artist'?btn('toggle:'+t.id,t.is_active?'Khóa tài khoản':'Kích hoạt','border'):''}</section>`).join('')}${reports.length?'<h2>Báo lỗi đã nhận</h2>'+reports.map(x=>'<section class="member">'+name(x.author)+' · '+esc(x.body)+'</section>').join(''):''}`:''}`
 }
-function notices(){
- let feed=inbox.filter(x=>x.recipient===me.id)
- return `<section class="member line"><b>Nhắc lịch ngày mai · 20:00</b>${btn('bell','Cài đặt','border')}</section>
- ${feed.map(x=>`<section class="member"><small>${new Date(x.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</small><p>${esc(x.message)}</p></section>`).join('')||'<p>Chưa có thông báo mới.</p>'}`
+let feedPage=0,readFilter='all'
+function loadFeed(){
+ let query=db.from('inbox').select('*').order('id',{ascending:false})
+ if(readFilter==='new')query=query.is('read_at',null)
+ if(readFilter==='read')query=query.not('read_at','is',null)
+ return check(query.range(feedPage*5,feedPage*5+5))
 }
+function reminderTime(){return (me.reminder_time||'20:00').slice(0,5)}
+function notices(){
+ const own=inbox.filter(x=>x.recipient===me.id)
+ const feed=DEMO?own.filter(x=>readFilter==='all'||Boolean(x.read_at)===(readFilter==='read')).slice(feedPage*5):own
+ const items=feed.slice(0,5).map(x=>{
+  const stamp=new Date(x.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',dateStyle:'short',timeStyle:'short'})
+  const message=esc(x.message.replace(/\. (Mở Amee|Bấm|Bấm vào app) để xem chi tiết\.$/,''))
+  return btn('notice:'+x.id,`<small>${x.read_at?'Đã đọc':'● Chưa đọc'} · ${stamp}</small><span>${message}</span>${x.event_date?'<small>Xem lịch '+fmt(x.event_date)+' ›</small>':''}`,x.read_at?'notice':'notice unread')
+ }).join('')
+ return `<section class="member line"><b>Nhắc lịch ngày mai · ${me.reminder_enabled===false?'Tắt':reminderTime()}</b>${btn('bell','Cài đặt','border')}</section>
+ <div class="scopes">${[['all','Tất cả'],['new','Chưa đọc'],['read','Đã đọc']].map(([key,label])=>btn('feed:'+key,label,readFilter===key?'chosen':'')).join('')}</div>
+ ${btn('readall','Đánh dấu tất cả đã đọc','readall')}
+ <section>${items||'<p>Không có thông báo phù hợp.</p>'}
+ <div class="pager">${feedPage?btn('feedpage:-1','‹ Trước'):''}<span>Trang ${feedPage+1}</span>${feed.length>5?btn('feedpage:1','Sau ›'):''}</div></section>`
+}
+async function reminderSettings(){
+ const enabled=me.reminder_enabled!==false
+ const reg=!DEMO&&navigator.serviceWorker&&await navigator.serviceWorker.getRegistration()
+ const subscribed=await reg?.pushManager?.getSubscription()
+ popup('Thông báo',`<form id="reminder">
+ <label>Nhắc lịch ngày mai · Giờ Việt Nam<input name="at_time" type="time" required value="${reminderTime()}"></label>
+ <div class="line"><b>${enabled?'Đang bật':'Đang tắt'}</b>${btn('toggleReminder',enabled?'Tắt nhắc lịch':'Bật nhắc lịch','border')}</div>
+ <button class="primary">Lưu giờ nhắc</button></form>
+ <b>Thông báo trên iPhone</b><p>Mở app từ Màn hình chính để nhận tin khi có thay đổi ca và nhắc lịch.</p>
+ ${DEMO?'Bản mẫu':subscribed?btn('unpush','Tắt trên máy này','border')+btn('selftest','Gửi tin thử','border'):btn('push','Bật thông báo','primary')}`)
+}
+async function updateReminder(enabled){
+ const form=$('#reminder')
+ if(!form.reportValidity())return
+ const at_time=form.at_time.value.slice(0,5)
+ if(DEMO){
+  Object.assign(me,{reminder_enabled:enabled,reminder_time:at_time})
+  localStorage.ameeTeam=JSON.stringify(team)
+ }else await rpc('set_reminder',{enabled,at_time})
+ modal.close()
+ await refresh()
+ toast(enabled?'Đã bật nhắc lịch lúc '+at_time:'Đã tắt nhắc lịch')
+}
+async function readNotice(id){
+ const entry=inbox.find(x=>String(x.id)===id&&x.recipient===me.id)
+ if(id&&!entry)return
+ if(DEMO){
+  for(const x of inbox)if(x.recipient===me.id&&(!id||x===entry))x.read_at=new Date().toISOString()
+  localStorage.ameeInbox=JSON.stringify(inbox)
+ }else if(!entry?.read_at)await rpc('read_alert',{alert_id:id||null})
+ feedPage=0
+ if(entry?.event_date){
+  selected=entry.event_date
+  page=0
+  filter=''
+  window.scrollTo(0,0)
+ }
+ await refresh()
+ if(!id)toast('Đã đánh dấu tất cả đã đọc')
+}
+let historyDate=''
+document.addEventListener('change',event=>{
+ if(event.target.id!=='historyDate')return
+ historyDate=event.target.value
+ if(historyDate)selected=historyDate
+ offset=0
+ refresh().catch(fail)
+})
 function render(){
  let m=month(selected),first=m+'-01',start=shift(first,-week(first)),list=rows.filter(r=>!filter||r.assigned_to===filter).sort((a,b)=>(a.booking_date+time(a)).localeCompare(b.booking_date+time(b))),allOn=d=>list.filter(r=>r.booking_date===d),on=d=>allOn(d).filter(r=>r.status!=='cancelled')
- let history=list.filter(r=>month(r.booking_date)===m&&!r.sample&&isBooking(r)),done=history.filter(r=>isBooking(r)&&r.status==='completed')
- if(DEMO||!stats)stats={total:done.length,guests:done.reduce((n,r)=>n+r.quantity,0),cancelled:history.filter(r=>r.status==='cancelled').length}
+ let history=list.filter(r=>month(r.booking_date)===m&&(!historyDate||page!==1||r.booking_date===historyDate)&&!r.sample&&isBooking(r)),done=history.filter(r=>isBooking(r)&&r.status==='completed')
+ if(DEMO||!stats||historyDate)stats={total:done.length,guests:done.reduce((n,r)=>n+r.quantity,0),cancelled:history.filter(r=>r.status==='cancelled').length}
  let nav=tabs.map((n,i)=>(i===2&&lead()?btn('new',icon('plus'),'add','Tạo ca'):'')+btn('page:'+i,icon(['cal','history','bell','settings'][i])+n,i===page?'active':'')).join('')
  let period='Tháng '+Number(m.slice(5))+' năm '+m.slice(0,4)
  const agenda=d=>`<aside><div class="banner"><h2>${days[week(d)]}, ${day(d)} tháng ${+d.slice(5,7)}</h2><span>${on(d).reduce((n,r)=>n+r.quantity,0)} khách</span></div><div class="stack">${allOn(d).map(card).join('')||'<p>Không có ca hẹn</p>'}</div></aside>`
@@ -112,45 +179,62 @@ function render(){
  main.innerHTML=`<header><section>${brand}<div class="row">${DEMO?'<small class="demo">Bản mẫu</small>':''}${btn('account',`<b class="avatar ${color(me.id)}">${esc(me.display_name.slice(0,1)+me.display_name.slice(-1))}</b><span>${name(me.id)}</span>${icon('down')}`,'profile','Tài khoản')}</div></section></header><nav>${nav}</nav>
  <article>${page?'<div class="title"><h1>'+tabs[page]+'</h1></div>':''}
  ${page===3?settings():page===2?notices():`
- <div class="line tools"><div class="row">${btn('prev',icon('left'),'border','Trước')}<h2>${period}</h2>${btn('next',icon('right'),'border','Sau')}${btn('today','Hôm nay','border now')}</div></div>
+ <div class="${page?'historyFilters':''}"><div class="line tools"><div class="row">${btn('prev',icon('left'),'border','Trước')}<h2>${period}</h2>${btn('next',icon('right'),'border','Sau')}${btn('today','Hôm nay','border now')}</div></div>
  <div class="filters">${sorted.map(t=>btn('filter:'+t.id,bar(t.id)+name(t.id),filter===t.id?'selected':'')).join('')+btn('filter:','Tất cả',!filter?'selected':'')}</div>
+ ${page?` <div class="scopes">${ranges.map((x,i)=>btn('scope:'+i,x,scope===i?'chosen':'')).join('')}</div>
+ <div class="line dayFilter"><label>Lọc ngày<input type="date" id="historyDate" value="${historyDate}"></label>${btn('whole','Cả tháng','border')}</div>`:''}</div>
  ${db&&loadedMonth!==m?'<p role="status">Đang tải lịch…</p>':page?logView(history):`<div class="layout"><section class="grid">${days.map((x,i)=>'<div class="weekday">'+(i===6?'CN':'T'+(i+2))+'</div>').join('')}${grid}</section>${agenda(selected)}</div>`}`}
  </article>`
 
 }
 const field=(l,n,v='',type='text',attrs='')=>`<label>${l}<input type="${type}" name="${n}" value="${esc(v)}" ${attrs}></label>`
-function syncTimes(f,reset=false){
- const [h,m]=clock().split(':').map(Number)
- const min=f.booking_date.value===today()?h*60+m+1:0
- const hhmm=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')
- f.start_time.min=hhmm(Math.min(min,1439))
- if(reset||!f.start_time.value||f.start_time.value<f.start_time.min){
- const n=Math.min(1438,Math.max(480,Math.ceil(min/15)*15))
- f.start_time.value=hhmm(n);f.end_time.value=hhmm(Math.min(n+120,1439))
+function syncTimes(f,r){
+ const slots=Array.from({length:48},(_,i)=>String(Math.floor(i/2)).padStart(2,'0')+(i%2?':30':':00'))
+ const sameDay=f.booking_date.value===r.booking_date
+ function options(select,times,original,preferred){
+  if(sameDay&&original&&!times.includes(original))times.push(original)
+  times.sort()
+  const value=select.value||original
+  select.replaceChildren(...times.map(t=>new Option(t,t)))
+  select.value=times.includes(value)?value:times.find(t=>t>=preferred)||times.at(-1)||''
  }
+ const min=f.booking_date.value===today()?clock():''
+ options(f.start_time,slots.slice(0,-1).filter(t=>t>min),r.start_time?.slice(0,5),'08:00')
+ function updateEnd(){
+  const start=f.start_time.value
+  const ends=slots.filter(t=>t>start)
+  const old=r.end_time?.slice(0,5)
+  options(f.end_time,ends,old>start?old:null,ends[3]||ends.at(-1))
+ }
+ f.start_time.onchange=updateEnd
+ updateEnd()
 }
 function edit(r={}){
  let d=r.booking_date||(page===0?selected:today())
  if(past(d))d=today()
- if(d===today()&&clock()>='23:58')d=shift(d,1)
+ if(!r.id&&d===today()&&clock()>='23:00')d=shift(d,1)
  popup(r.id?'Chỉnh ca':'Tạo ca',`<form id="edit" data-id="${r.id||''}">
  ${field('Ngày hẹn','booking_date',d,'date','required min="'+today()+'"')}
- <div class="pair">${field('Bắt đầu','start_time',r.start_time?.slice(0,5),'time','required max="23:58"')+field('Kết thúc','end_time',r.end_time?.slice(0,5),'time','required')}</div>
- ${field('Tên khách','customer_name',r.customer_name,'text','maxlength=80')+field('Số điện thoại '+(r.phone_masked?'· bỏ trống để giữ '+r.phone_masked:''),'phone','','tel','pattern="[0-9]{9,15}" autocomplete=off')}
+ <div class="pair"><label>Bắt đầu<select name="start_time" required></select></label><label>Kết thúc<select name="end_time" required></select></label></div>
+ <div class="pair">${field('Tên khách','customer_name',r.customer_name,'text','maxlength=80')+field('SĐT','phone','','tel','inputmode=numeric pattern="[0-9]{9,15}" autocomplete=off placeholder="'+(r.phone_masked||'Không bắt buộc')+'"')}</div>
  <div class="pair">${field('Số khách','quantity',r.quantity||1,'number','required min=1 max=100')}<label>Phụ trách<select name="assigned_to">${team.filter(t=>t.is_active).map(t=>`<option value="${t.id}" ${t.id===(r.assigned_to||filter||team[1]?.id)?'selected':''}>${name(t.id)}</option>`).join('')}</select></label></div>
  <label id="statusField">Trạng thái<select name="status">${Object.entries(states).map(([k,v])=>`<option value="${k}" ${k===r.status?'selected':''}>${v}</option>`).join('')}</select></label>
- <label>Yêu cầu của khách<textarea name="customer_request" maxlength="1500" placeholder="Tone, loại da, kiểu tóc, mã mi">${esc(r.customer_request)}</textarea></label><label>Ghi chú nội bộ<textarea name="notes" maxlength="2000" placeholder="Khách trễ 30 phút, lời nhắn giữa hai thợ">${esc(r.notes)}</textarea></label><button class="primary">Lưu ca</button></form>`)
- const f=$('#edit');syncTimes(f);f.booking_date.onchange=()=>syncTimes(f,!r.id)
+ <label>Yêu cầu của khách<textarea rows="1" name="customer_request" maxlength="1500" placeholder="Tone, loại da, kiểu tóc, mã mi">${esc(r.customer_request)}</textarea></label><label>Ghi chú nội bộ<textarea rows="1" name="notes" maxlength="2000" placeholder="Khách trễ 30 phút, lời nhắn giữa hai thợ">${esc(r.notes)}</textarea></label><button class="primary">Lưu ca</button></form>`)
+ const f=$('#edit');syncTimes(f,r);f.booking_date.onchange=()=>{
+  if(f.booking_date.value===today()&&clock()>='23:00'&&!r.id){f.booking_date.value=shift(today(),1);toast('Hôm nay đã hết khung giờ. Đã chọn ngày mai.')}
+  syncTimes(f,r)
+ }
  const status=f.elements.status
  const hint=document.createElement('div')
- hint.className='note'
+ hint.className='hint'
  $('#statusField').after(hint)
  f.assigned_to.onchange=()=>{
   const delegated=f.assigned_to.value!==me.id
+  f.phone.classList.toggle('masked',delegated)
   status.disabled=delegated
   $('#statusField').hidden=delegated
   hint.hidden=!delegated
-  hint.textContent=r.assigned_to===f.assigned_to.value?statusText(r):'Chờ xác nhận · Khi lưu, thợ phụ trách sẽ nhận thông báo.'
+  hint.textContent=r.assigned_to===f.assigned_to.value?statusText(r):'Chờ xác nhận · Gửi thông báo khi lưu'
  }
  f.assigned_to.onchange()
 }
@@ -182,7 +266,7 @@ async function save(data){
  rows=rows.filter(x=>x.id!==r.id).concat(r)
  localStorage.ameeData=JSON.stringify(rows)
  const targets=lead()?[...new Set([old?.assigned_to,r.assigned_to])]:['1']
- for(const recipient of targets)if(recipient&&recipient!==me.id)inbox.unshift({recipient,created_at:new Date().toISOString(),message:(recipient!==r.assigned_to&&lead()?'Đã chuyển ca':!old||old.assigned_to!==r.assigned_to?'Ca mới cần xác nhận':data.status==='cancelled'?(data.cancel_kind==='boom'?'Khách boom ca':'Đã hủy ca'):data.status==='completed'?'Đã hoàn thành ca':data.status==='confirmed'?'Đã xác nhận ca':'Cập nhật ca')+' · '+fmt(r.booking_date)+' · '+time(r)+' · '+qty(r)})
+ for(const recipient of targets)if(recipient&&recipient!==me.id)inbox.unshift({id:crypto.randomUUID(),event_date:r.booking_date,recipient,created_at:new Date().toISOString(),message:(recipient!==r.assigned_to&&lead()?'Đã chuyển ca':!old||old.assigned_to!==r.assigned_to?'Ca mới cần xác nhận':data.status==='cancelled'?(data.cancel_kind==='boom'?'Khách boom ca':'Đã hủy ca'):data.status==='completed'?'Đã hoàn thành ca':data.status==='confirmed'?'Đã xác nhận ca':'Cập nhật ca')+' · '+fmt(r.booking_date)+' · '+time(r)+' · '+qty(r)})
  localStorage.ameeInbox=JSON.stringify(inbox)
  }else {
  if(data.id)data.version=opened?.id===data.id?opened.version:null
@@ -198,11 +282,13 @@ function fail(e){if(me&&db&&page<2&&loadedMonth!==month(selected)&&$('article [r
 async function action(a,id){
  let r=modal.open&&opened?.id===id?opened:rows.find(x=>x.id===id)
  if(['filter','today','next','prev','page','scope','switch','logout'].includes(a))offset=0
+ if(['whole','page','today','prev','next'].includes(a))historyDate=''
  switch(a){
+ case 'whole':offset=0;break
  case 'retry':return refresh()
  case 'close':return modal.close()
  case 'demo':if(DEMO)return demo();return
- case 'page':page=+id;scope=0;window.scrollTo(0,0);break
+ case 'page':feedPage=0;readFilter='all';page=+id;scope=0;window.scrollTo(0,0);break
  case 'date':selected=id;break
  case 'today':selected=today();break
  case 'filter':filter=id;break
@@ -246,7 +332,12 @@ async function action(a,id){
  if(sub){await rpc('unregister_device',{ep:sub.endpoint});await sub.unsubscribe()}
  modal.close();return toast('Đã tắt thông báo trên thiết bị này')}
  case 'selftest':await rpc('test_push');modal.close();return toast('Đã yêu cầu gửi tin. Kiểm tra thông báo trên iPhone.')
- case 'bell':return popup('Thông báo',`<p>Nhận thay đổi ca và lịch ngày mai lúc 20:00 (giờ Việt Nam).</p><p>Trên iPhone, mở bằng Safari, chọn Chia sẻ → Thêm vào MH chính rồi mở app từ biểu tượng mới.</p>${DEMO?'<p>Bản mẫu không gửi thông báo thật.</p>':'<div class="actions">'+btn('push','Bật thông báo','primary')+btn('selftest','Gửi tin thử','border')+btn('unpush','Tắt trên máy này','border')+'</div>'}`)
+ case 'bell':return reminderSettings()
+ case 'toggleReminder':return updateReminder(me.reminder_enabled===false)
+ case 'feed':readFilter=id;feedPage=0;break
+ case 'feedpage':feedPage+=Number(id);break
+ case 'notice':return readNotice(id)
+ case 'readall':return readNotice()
  case 'push':{
  if(!('serviceWorker' in navigator)||!window.Notification||!vapid)throw Error('Cần cài PWA và cấu hình Web Push')
  if(await Notification.requestPermission()!=='granted')throw Error('Chưa có quyền thông báo')
@@ -270,6 +361,7 @@ document.onclick=e=>{let b=e.target.closest('[data-a]');if(b)action(...b.dataset
 document.onsubmit=async e=>{
  e.preventDefault();let f=e.target,p=Object.fromEntries(new FormData(f)),id=f.dataset.id,b=f.querySelector('button');b.disabled=true
  try{
+ if(f.id==='reminder')return await updateReminder(me.reminder_enabled!==false)
  if(f.id==='dot'){
  if(DEMO){me.dot_color=p.hex;localStorage.ameeTeam=JSON.stringify(team)}
  else await rpc('set_dot_color',p)
@@ -295,7 +387,15 @@ async function init(){
  window.addEventListener('online',network);window.addEventListener('offline',network);network()
  if('serviceWorker'in navigator){
  navigator.serviceWorker.register('./sw.js').catch(()=>toast('Không thể khởi động dịch vụ thông báo'))
- navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='inbox'&&me&&!modal.open)action('page','2').catch(fail)})
+ navigator.serviceWorker.addEventListener('message',e=>{
+  if(e.data?.day)pushDay=e.data.day
+  if(me&&!modal.open)action('page',pushDay?'0':'2').catch(fail)
+ })
+ }
+ const dayParam=new URLSearchParams(location.search).get('day')
+ if(/^\d{4}-\d{2}-\d{2}$/.test(dayParam)&&Number.isFinite(+date(dayParam))){
+  pushDay=dayParam
+  history.replaceState(null,'',location.pathname)
  }
  if(location.search.includes('inbox=1')){page=2;history.replaceState(null,'',location.pathname)}
  if(!db){login();return toast('Chưa cấu hình Supabase cho bản này')}
