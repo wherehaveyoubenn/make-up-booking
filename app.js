@@ -103,7 +103,11 @@ function notices(){
  const feed=DEMO?own.filter(x=>readFilter==='all'||Boolean(x.read_at)===(readFilter==='read')).slice(feedPage*5):own
  const items=feed.slice(0,5).map(x=>{
   const stamp=new Date(x.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',dateStyle:'short',timeStyle:'short'})
-  const message=esc(x.message.replace(/\. (Mở Amee|Bấm|Bấm vào app) để xem chi tiết\.$/,''))
+  const formatted=x.message
+   .replace(/(\d{2}\/\d{2})(?:\/\d{4})? lúc (\d{2}):(\d{2})/,(_,day,h,m)=>Number(h)+':'+m+' '+day)
+   .replace(/(\d{2}\/\d{2}) lúc (\d{2})\b/,(_,day,h)=>Number(h)+'h '+day)
+   .replace(/(\d{1,2}:\d{2} \d{2}\/\d{2})\/\d{4}/,'$1')
+  const message=esc(formatted.replace(/\. (Mở Amee|Bấm|Bấm vào app) để xem chi tiết\.$/,''))
   return btn('notice:'+x.id,`<small>${x.read_at?'Đã đọc':'● Chưa đọc'} · ${stamp}</small><span>${message}</span>${x.event_date?'<small>Xem lịch '+fmt(x.event_date)+' ›</small>':''}`,x.read_at?'notice':'notice unread')
  }).join('')
  return `<section class="member line"><b>Nhắc lịch ngày mai · ${me.reminder_enabled===false?'Tắt':reminderTime()}</b>${btn('bell','Cài đặt','border')}</section>
@@ -267,7 +271,7 @@ async function save(data){
  rows=rows.filter(x=>x.id!==r.id).concat(r)
  localStorage.ameeData=JSON.stringify(rows)
  const targets=lead()?[...new Set([old?.assigned_to,r.assigned_to])]:['1']
- for(const recipient of targets)if(recipient&&recipient!==me.id)inbox.unshift({id:crypto.randomUUID(),event_date:r.booking_date,recipient,created_at:new Date().toISOString(),message:(recipient!==r.assigned_to&&lead()?'Đã chuyển ca':!old||old.assigned_to!==r.assigned_to?'Ca mới cần xác nhận':data.status==='cancelled'?(data.cancel_kind==='boom'?'Khách boom ca':'Đã hủy ca'):data.status==='completed'?'Đã hoàn thành ca':data.status==='confirmed'?'Đã xác nhận ca':'Cập nhật ca')+' · '+fmt(r.booking_date)+' · '+time(r)+' · '+qty(r)})
+ for(const recipient of targets)if(recipient&&recipient!==me.id)inbox.unshift({id:crypto.randomUUID(),event_date:r.booking_date,recipient,created_at:new Date().toISOString(),message:(recipient!==r.assigned_to&&lead()?'Đã chuyển ca':!old||old.assigned_to!==r.assigned_to?'Ca mới cần xác nhận':data.status==='cancelled'?(data.cancel_kind==='boom'?'Khách boom ca':'Đã hủy ca'):data.status==='completed'?'Đã hoàn thành ca':data.status==='confirmed'?'Đã xác nhận ca':'Cập nhật ca')+' '+time(r).replace(/^0/,'')+' '+fmt(r.booking_date).slice(0,5)+' · '+qty(r)})
  localStorage.ameeInbox=JSON.stringify(inbox)
  }else {
  if(data.id)data.version=opened?.id===data.id?opened.version:null

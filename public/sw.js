@@ -33,13 +33,17 @@ self.addEventListener('fetch',event=>{
   })())
  }
 })
-self.addEventListener('push',e=>e.waitUntil(self.registration.showNotification('Amee Bookings',{body:e.data?.text()||'Mở ứng dụng để xem lịch.',icon:'192.png'})))
+self.addEventListener('push',event=>{
+ const message=event.data?.text()||'Mở ứng dụng để xem lịch.'
+ const body=message.replace(/(\d{1,2}:\d{2} \d{2}\/\d{2})\/\d{4}/,'$1')
+ event.waitUntil(self.registration.showNotification('Amee Bookings',{body,data:{message},icon:'192.png'}))
+})
 self.addEventListener('notificationclick',e=>{
  e.notification.close()
  e.waitUntil((async()=>{
   const windows=await clients.matchAll({type:'window',includeUncontrolled:true})
   const existing=windows.find(w=>w.url.startsWith(self.registration.scope))
-  const match=e.notification.body.match(/(\d{2})\/(\d{2})\/(\d{4})/)
+  const match=(e.notification.data?.message||e.notification.body).match(/(\d{2})\/(\d{2})\/(\d{4})/)
   const day=match?[match[3],match[2],match[1]].join('-'):''
   if(existing){
    existing.postMessage(day?{day}:'inbox')
