@@ -11,6 +11,7 @@ const btn=(a,s,c='',title='')=>`<button type="button" data-a="${a}" class="${c}"
 const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'})
 const date=d=>new Date(d+'T12:00:00Z'),shift=(d,n)=>new Date(+date(d)+n*86400000).toISOString().slice(0,10),month=d=>d.slice(0,7),day=d=>+d.slice(8),fmt=d=>d.split('-').reverse().join('/'),week=d=>(date(d).getUTCDay()+6)%7
 const days=['Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy','Chủ nhật'],states={pending:'Chờ xác nhận',confirmed:'Đã xác nhận',completed:'Hoàn thành',cancelled:'Đã hủy'}
+let dismissedFor=''
 let selected=today(),scope=0,offset=0,page=0,filter='',rows=[],team=[],me,channel,timer
 const lead=()=>me.role==='lead',person=id=>team.find(x=>x.id===id),name=id=>esc(person(id)?.display_name||'Đã khóa'),color=id=>person(id)?.role==='lead'?'rose':'mint'
 const demoTeam=[{id:'1',display_name:'Thợ 1',role:'lead',is_active:true},{id:'2',display_name:'Thợ 2',role:'artist',is_active:true}]
@@ -41,7 +42,7 @@ async function refresh(){
  if(!db)return render()
  const session=(await db.auth.getSession()).data.session
  if(!session){me=null;rows=[];team=[];return login()}
- if(me?.id!==session.user.id)filter=session.user.id
+ if(me?.id!==session.user.id){filter=session.user.id;dismissedFor=''}
  if(pushDay){selected=pushDay;filter='';page=0;pushDay=''}
  let m=month(selected)+'-01',start=shift(m,-week(m))
  const inHistory=page===1
@@ -51,9 +52,14 @@ async function refresh(){
   members=snapshot.members
   data=snapshot.entries
  }else{
-  [members,data,messages,bugs]=await Promise.all([
+  const tomorrow=shift(today(),1),end=shift(start,42)
+  const bookings=db.from('bookings').select('*')
+  const calendarQuery=tomorrow<start||tomorrow>=end
+   ?bookings.or(`and(booking_date.gte.${start},booking_date.lt.${end}),and(booking_date.eq.${tomorrow},assigned_to.eq.${session.user.id})`)
+   :bookings.gte('booking_date',start).lt('booking_date',end)
+  ;[members,data,messages,bugs]=await Promise.all([
    check(db.from('profiles').select('*').order('role',{ascending:false}).order('display_name')),
-   check(db.from('bookings').select('*').gte('booking_date',start).lt('booking_date',shift(start,42))),
+   check(calendarQuery),
    page===2?loadFeed():inbox,
    page===3?check(db.from('bug_reports').select('*').order('created_at',{ascending:false}).limit(30)):[]
   ])
@@ -195,17 +201,25 @@ async function readNotice(id){
 }
 let historyDate='',historyWorker='',historyFrom='',historyTo=''
 const historyPeriods=[
- ['','Tất cả'],['today','Hôm nay'],['nextWeek','Tuần tới'],
- ['lastWeek','Tuần trước'],['lastMonth','Tháng trước'],['custom','Tùy chỉnh']
+ ['','Tất cả'],['lastMonth','Tháng trước'],['lastWeek','Tuần trước'],['today','Hôm nay'],
+ ['thisWeek','Tuần này'],['thisMonth','Tháng này'],['nextMonth','Tháng sau'],['custom','Tùy chỉnh']
 ]
 function historyBounds(){
  const current=today()
  switch(historyDate){
   case 'today':return [current,current]
-  case 'nextWeek':
+  case 'thisWeek':
   case 'lastWeek':{
-   const monday=shift(current,(historyDate==='nextWeek'?7:-7)-week(current))
+   const monday=shift(current,(historyDate==='thisWeek'?0:-7)-week(current))
    return [monday,shift(monday,6)]
+  }
+  case 'thisMonth':
+  case 'nextMonth':{
+   const first=date(month(current)+'-01')
+   first.setUTCMonth(first.getUTCMonth()+(historyDate==='nextMonth'?1:0))
+   const start=first.toISOString().slice(0,10)
+   first.setUTCMonth(first.getUTCMonth()+1,0)
+   return [start,first.toISOString().slice(0,10)]
   }
   case 'lastMonth':{
    const end=shift(month(current)+'-01',-1)
@@ -236,8 +250,8 @@ function historyView(){
  <label>Thợ<select id="historyWorker"><option value="">Tất cả</option>${team.map(t=>option(t.id,name(t.id),historyWorker)).join('')}</select></label>
  <label>Ngày<select id="historyDate">${historyPeriods.map(([key,label])=>option(key,label,historyDate)).join('')}</select></label>
  ${historyDate==='custom'?`<div class="pair historyBounds">
- <label>Từ ngày<input id="historyFrom" type="date" value="${historyFrom}"></label>
- <label>Đến ngày<input id="historyTo" type="date" value="${historyTo}"></label>
+ <label>Từ ngày<span class="boundDate"><input id="historyFrom" type="date" value="${historyFrom}"><span aria-hidden="true">${fmt(historyFrom)||"Chọn ngày"}</span></span></label>
+ <label>Đến ngày<span class="boundDate"><input id="historyTo" type="date" value="${historyTo}"><span aria-hidden="true">${fmt(historyTo)||"Chọn ngày"}</span></span></label>
  </div>`:''}</div><div id="historyResults">${historyResults()}</div>`
 }
 document.addEventListener('input',event=>{
@@ -246,6 +260,7 @@ document.addEventListener('input',event=>{
  else if(id==='historyTo')historyTo=value
  else return
  offset=0
+ event.target.nextElementSibling.textContent=fmt(value)||'Chọn ngày'
  $('#historyResults').innerHTML=historyResults()
 })
 document.addEventListener('change',event=>{
@@ -263,6 +278,9 @@ function render(){
  let period='Tháng '+Number(m.slice(5))+' năm '+m.slice(0,4)
  const agenda=d=>`<aside><div class="banner"><h2>${days[week(d)]}, ${day(d)} tháng ${+d.slice(5,7)}</h2><span>${on(d).reduce((n,r)=>n+r.quantity,0)} khách</span></div><div class="stack">${allOn(d).map(card).join('')||'<p>Không có ca hẹn</p>'}</div></aside>`
  const current=today()
+ const tomorrow=shift(current,1)
+ const times=!page&&filter===me.id&&dismissedFor!==me.id+tomorrow
+  ?on(tomorrow).filter(r=>isBooking(r)&&r.start_time&&['pending','confirmed'].includes(r.status)).map(time):[]
  let grid=page?'':Array.from({length:month(shift(start,35))===m?42:35},(_,i)=>{
  let d=shift(start,i)
  const entries=on(d)
@@ -277,6 +295,7 @@ function render(){
  ${page===3?settings():page===2?notices():page===1?historyView():`
  <div><div class="line tools"><div class="row">${btn('prev',icon('left'),'border','Trước')}<h2>${period}</h2>${btn('next',icon('right'),'border','Sau')}${btn('today','Hôm nay','border now')}</div></div>
  <div class="filters">${sorted.map(t=>btn('filter:'+t.id,bar(t.id)+name(t.id),filter===t.id?'selected':'')).join('')+btn('filter:','Tất cả',!filter?'selected':'')}</div>
+ ${times.length?`<div class="tomorrow"><span role="status">Mai bạn sẽ có ca lúc ${times.map(esc).join(', ')}.</span>${btn('dismissTomorrow','×','','Đóng nhắc lịch')}</div>`:''}
  </div>
  ${db&&loadedMonth!==m?'<p role="status">Đang tải lịch…</p>':`<div class="layout"><section class="grid">${days.map((x,i)=>'<div class="weekday">'+(i===6?'CN':'T'+(i+2))+'</div>').join('')}${grid}</section>${agenda(selected)}</div>`}`}
  </article>`
@@ -392,6 +411,7 @@ async function action(a,id){
  case 'close':return modal.close()
  case 'demo':if(DEMO)return demo();return
  case 'page':historyFrom=historyTo=historyWorker='';feedPage=0;readFilter='all';page=+id;scope=0;window.scrollTo(0,0);break
+ case 'dismissTomorrow':dismissedFor=me.id+shift(today(),1);return render()
  case 'date':selected=id;break
  case 'today':selected=today();break
  case 'filter':filter=id;break
@@ -519,8 +539,14 @@ async function init(){
  if(!db){login();return toast('Chưa cấu hình Supabase cho bản này')}
  const invited=/type=(invite|recovery)/.test(location.hash)||location.search.includes('welcome=1');if(invited)history.replaceState(null,'',location.pathname)
  await refresh()
- window.addEventListener('pageshow',e=>{if(e.persisted)checkRelease()})
+ window.addEventListener('pageshow',e=>{if(e.persisted){dismissedFor='';if(me)scheduleSync();checkRelease()}})
  if(invited&&me)popup('Đặt mật khẩu',`<form id="password">${field('Ít nhất 14 ký tự','password','','password','required minlength=14')}<button class="primary">Lưu</button></form>`)
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('#phone'))modal.close();if(!document.hidden&&me){scheduleSync();checkRelease()}})
 }
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&me){
+  dismissedFor=''
+  if(!page)render()
+ }
+})
 init().catch(e=>{if(!me)login();fail(e)})

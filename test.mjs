@@ -19,7 +19,14 @@ async function december(){
 const click=a=>p.locator('[data-a="'+a+'"]').first().click()
 assert.equal(await p.locator('.picked i').count(),1)
 assert.ok(await p.locator('[data-a="date:2026-12-29"]').isEnabled())
+assert.match(await p.innerText('.tomorrow'),/Mai bạn sẽ có ca lúc 14:00/)
+await click('dismissTomorrow')
+await click('today')
+assert.equal(await p.locator('.tomorrow').count(),0)
+await p.reload()
+assert.equal(await p.locator('.tomorrow').count(),1)
 await click('filter:')
+assert.equal(await p.locator('.tomorrow').count(),0)
 assert.equal(await p.locator('.picked i').count(),2)
 assert.equal(await p.locator('.grid .cell small').count(),0)
 await click('date:2026-12-29')
@@ -30,8 +37,8 @@ await click('page:3');await click('palette');await click('swatch:#4276dc');await
 await p.reload()
 assert.match(await p.locator('.picked i').getAttribute('style'),/#4276dc/)
 await click('page:1')
-assert.equal(await p.locator('#historyDate option').count(),6)
-for(const [key,range] of [['nextWeek','04/01/2027 – 10/01/2027'],['lastWeek','21/12/2026 – 27/12/2026']]){
+assert.equal(await p.locator('#historyDate option').count(),8)
+for(const [key,range] of [['thisWeek','28/12/2026 – 03/01/2027'],['thisMonth','01/12/2026 – 31/12/2026'],['nextMonth','01/01/2027 – 31/01/2027'],['lastWeek','21/12/2026 – 27/12/2026']]){
  await p.selectOption('#historyDate',key)
  assert.equal(await p.innerText('.periodCaption'),range)
 }
@@ -94,5 +101,15 @@ await click('open:117');await click('cancel:117');await click('boom:117')
 await p.selectOption('#historyStatus','3')
 assert.equal(await p.locator('.log').count(),3)
 assert.match(await p.innerText('.history'),/Boom/)
+const tomorrow={booking_date:'2026-12-31',assigned_to:'1',entry_type:'booking',status:'cancelled',start_time:'09:00'}
+for(const extra of [[],[{...tomorrow,status:'confirmed',start_time:'14:00'},{...tomorrow,status:'pending',start_time:'06:30'}]]){
+ await p.evaluate(data=>localStorage.ameeData=JSON.stringify(data),[tomorrow,{...tomorrow,status:'confirmed',assigned_to:'2'},...extra])
+ await p.reload()
+ assert.equal(await p.locator('.tomorrow').count(),extra.length?1:0)
+}
+assert.match(await p.innerText('.tomorrow'),/06:30, 14:00/)
+await click('dismissTomorrow')
+await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+assert.equal(await p.locator('.tomorrow').count(),1)
 console.log('UI OK')
 }finally{await browser.close()}

@@ -309,3 +309,10 @@ nav button:not(.add):active svg {background: var(--accent)}
 .notificationSettings button {width:100%;padding:8px 5px;align-self:stretch}
 .deviceSettings {margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
 .deviceSettings p {font-size:13px;max-width:32ch;justify-self:center}
+.historyBounds .boundDate{position:relative;display:grid;place-items:center;height:46px;border:1px solid var(--line);border-radius:12px;color:var(--text);font-size:15px}
+.boundDate:focus-within{outline:2px solid currentColor}
+.historyBounds .boundDate input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.boundDate input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0}
+.boundDate span{pointer-events:none;line-height:1.2}
+.tomorrow{display:flex;align-items:center;justify-content:space-between;background:#fff2bd;color:#674500;border-radius:12px;font-size:14px;line-height:1.4;padding-left:12px;margin:8px 0 12px}
+.tomorrow button{background:transparent;color:inherit;font-size:22px;flex:0 0 44px;height:44px;padding:0}
