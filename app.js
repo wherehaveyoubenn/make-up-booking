@@ -183,22 +183,61 @@ async function readNotice(id){
  await refresh()
  if(!id)toast('Đã đánh dấu tất cả đã đọc')
 }
-let historyDate='',historyWorker=''
+let historyDate='',historyWorker='',historyFrom='',historyTo=''
+const historyPeriods=[
+ ['','Tất cả'],['today','Hôm nay'],['nextWeek','Tuần tới'],
+ ['lastWeek','Tuần trước'],['lastMonth','Tháng trước'],['custom','Tùy chỉnh']
+]
+function historyBounds(){
+ const current=today()
+ switch(historyDate){
+  case 'today':return [current,current]
+  case 'nextWeek':
+  case 'lastWeek':{
+   const monday=shift(current,(historyDate==='nextWeek'?7:-7)-week(current))
+   return [monday,shift(monday,6)]
+  }
+  case 'lastMonth':{
+   const end=shift(month(current)+'-01',-1)
+   return [month(end)+'-01',end]
+  }
+  case 'custom':return [historyFrom,historyTo]
+  default:return ['','']
+ }
+}
+function historyResults(){
+ const [from,to]=historyBounds()
+ if(historyDate==='custom'){
+  if(!from||!to)return '<p role="status">Chọn ngày bắt đầu và ngày kết thúc.</p>'
+  if(from>to)return '<p role="alert">Ngày kết thúc phải từ ngày bắt đầu trở đi.</p>'
+ }
+ const matches=rows.filter(r=>!r.sample&&isBooking(r)
+  &&(!historyWorker||r.assigned_to===historyWorker)
+  &&(!from||r.booking_date>=from)&&(!to||r.booking_date<=to))
+ matches.sort((a,b)=>(a.booking_date+time(a)).localeCompare(b.booking_date+time(b)))
+ const caption=from&&from!==to&&historyDate!=='custom'?`<div class="periodCaption">${fmt(from)} – ${fmt(to)}</div>`:''
+ return caption+logView(matches)
+}
 function historyView(){
  if(!DEMO&&loadedMonth!=='all')return '<p role="status">Đang tải lịch sử…</p>'
- const all=rows.filter(r=>!r.sample&&isBooking(r)).sort((a,b)=>(a.booking_date+time(a)).localeCompare(b.booking_date+time(b)))
- const matches=all.filter(r=>r.booking_date.startsWith(historyDate)&&(!historyWorker||r.assigned_to===historyWorker))
- const dates=[...new Set(all.map(r=>r.booking_date))].reverse()
- const months=[...new Set(dates.map(month))]
  const option=(value,label,current)=>`<option value="${value}" ${value===current?'selected':''}>${label}</option>`
- const byMonth=months.map(m=>option(m,m.slice(5)+'/'+m.slice(0,4),historyDate)).join('')
- const byDay=dates.map(d=>option(d,fmt(d),historyDate)).join('')
  return `<div class="historyFilters">
  <label>Trạng thái<select id="historyStatus">${ranges.map((s,i)=>option(i,s,scope)).join('')}</select></label>
  <label>Thợ<select id="historyWorker"><option value="">Tất cả</option>${team.map(t=>option(t.id,name(t.id),historyWorker)).join('')}</select></label>
- <label>Ngày<select id="historyDate"><option value="">Tất cả</option><optgroup label="Theo tháng">${byMonth}</optgroup><optgroup label="Theo ngày">${byDay}</optgroup></select></label>
- </div>${logView(matches)}`
+ <label>Ngày<select id="historyDate">${historyPeriods.map(([key,label])=>option(key,label,historyDate)).join('')}</select></label>
+ ${historyDate==='custom'?`<div class="pair historyBounds">
+ <label>Từ ngày<input id="historyFrom" type="date" value="${historyFrom}"></label>
+ <label>Đến ngày<input id="historyTo" type="date" value="${historyTo}"></label>
+ </div>`:''}</div><div id="historyResults">${historyResults()}</div>`
 }
+document.addEventListener('input',event=>{
+ const {id,value}=event.target
+ if(id==='historyFrom')historyFrom=value
+ else if(id==='historyTo')historyTo=value
+ else return
+ offset=0
+ $('#historyResults').innerHTML=historyResults()
+})
 document.addEventListener('change',event=>{
  const {id,value}=event.target
  if(id==='historyDate')historyDate=value
@@ -342,7 +381,7 @@ async function action(a,id){
  case 'retry':return refresh()
  case 'close':return modal.close()
  case 'demo':if(DEMO)return demo();return
- case 'page':historyWorker='';feedPage=0;readFilter='all';page=+id;scope=0;window.scrollTo(0,0);break
+ case 'page':historyFrom=historyTo=historyWorker='';feedPage=0;readFilter='all';page=+id;scope=0;window.scrollTo(0,0);break
  case 'date':selected=id;break
  case 'today':selected=today();break
  case 'filter':filter=id;break

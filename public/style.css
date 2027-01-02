@@ -267,3 +267,7 @@ textarea{min-height:80px;resize:vertical}
 #edit textarea {height:42px}
 #edit textarea:focus {height:70px}
 dialog:has(#edit) {padding:16px}
+.historyFilters {grid-template-columns:1.15fr .9fr 1.22fr}
+.historyBounds {grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.historyBounds input {padding:6px;color:var(--text);border-color:var(--line)}
+.periodCaption {color:var(--grey);font-size:13px;margin:-4px 0 12px}

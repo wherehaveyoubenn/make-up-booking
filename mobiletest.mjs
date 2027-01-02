@@ -23,6 +23,7 @@ for(const [width,height] of [[320,568],[375,667],[390,844],[393,852],[430,932],[
  await tap('date:2026-12-29');await check('past')
  await tap('today');await tap('new');await check('edit')
  await tap('close');await tap('page:1');await check('history')
+ await p.selectOption('#historyDate','custom');await check('custom dates')
  await tap('page:2');await check('inbox')
  await tap('page:3');await check('settings')
  await tap('palette');await check('palette');await tap('close')
