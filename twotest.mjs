@@ -42,6 +42,7 @@ const phone=async (id,width)=>{
    const body=req.postDataJSON()
    if(table==='rename_member'){await query('select rename_member($1,$2)',[body.uid,body.n]);return {}}
    if(table==='delete_booking'){await query('select delete_booking($1,$2)',[body.bid,body.expected_version]);return {}}
+   if(table==='history_snapshot')return (await query('select history_snapshot() as h'))[0].h
    if(table==='monthly')return (await query('select monthly($1,$2) as x',[body.m,body.worker]))[0].x
    if(table==='save_booking'){await query('select save_booking($1)',[JSON.stringify(body.p)]);return {}}
    throw Error(path)
@@ -78,6 +79,19 @@ await artist.getByText('Hủy / Boom',{exact:true}).tap()
 await artist.getByText('Khách boom',{exact:true}).tap()
 await artist.locator('.card .cancelled').waitFor()
 await tap(lead,'page:2');await lead.getByText(/Khách boom/).waitFor()
+reads=0
+await tap(lead,'page:1')
+await lead.locator('.history').waitFor()
+assert.equal(reads,1)
+assert.deepEqual(await lead.locator('.historyFilters select').evaluateAll(xs=>xs.map(x=>x.value)),['0','',''])
+await lead.selectOption('#historyWorker',two)
+await lead.selectOption('#historyDate','2097-03-04')
+await lead.selectOption('#historyStatus','3')
+assert.equal(await lead.locator('.log').count(),1)
+await lead.selectOption('#historyStatus','4')
+assert.equal(await lead.locator('.log').count(),0)
+assert.equal(reads,1)
+console.log('History: one request, zero when filtering')
 await tap(lead,'page:3')
 await tap(lead,'rename:'+two)
 await lead.fill('[name=display_name]','An')

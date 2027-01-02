@@ -25,6 +25,7 @@ await run(fs.readFileSync('supabase/migrations/202612300005_flow.sql','utf8'))
 await run(fs.readFileSync('supabase/migrations/202612300006_manage.sql','utf8'))
 await run(fs.readFileSync("supabase/migrations/202612300007_inbox.sql","utf8").split("select cron.schedule")[0])
 await run(fs.readFileSync('supabase/migrations/202612300008_time.sql','utf8'))
+await run(fs.readFileSync('supabase/migrations/202612300009_delivery.sql','utf8'))
 assert.equal((await query("select to_char(time '06:00','FMHH24:MI') as t"))[0].t,'6:00')
 await run(`set role anon`);await assert.rejects(query('select * from bookings'))
 await run(`set role authenticated;set test.uid='${l}'`)
@@ -59,10 +60,33 @@ await run("select delete_booking('"+id+"',3)")
 assert.equal((await query("select * from bookings")).length,131)
 await assert.rejects(run("select reveal('"+id+"')"))
 await run(create)
+await run("set test.uid='"+l+"'")
+const appointment=(await query("select * from bookings where source_id is null and deleted_at is null"))[0]
+const slot={id:appointment.id,assigned_to:a,booking_date:'2097-05-03',start_time:'13:00',end_time:'15:00',quantity:1}
+const updateSlot=async(uid,fields)=>{
+ await run("set test.uid='"+uid+"'")
+ const row=(await query("select * from bookings where id='"+slot.id+"'"))[0]
+ await db.query('select save_booking($1)',[JSON.stringify({id:slot.id,version:row.version,...fields})])
+ return (await query("select status from bookings where id='"+slot.id+"'"))[0].status
+}
+for(const change of [{},{start_time:'13:30'},{end_time:'16:00'},{booking_date:'2097-05-04'}]){
+ assert.equal(await updateSlot(a,{status:'confirmed'}),'confirmed')
+ assert.equal(await updateSlot(l,{...slot,notes:'ghi chú',customer_request:'tone'}),change.start_time||change.end_time||change.booking_date?'confirmed':'pending')
+ if(!Object.keys(change).length)continue
+ Object.assign(slot,change)
+ assert.equal(await updateSlot(l,slot),'pending')
+}
+assert.equal(await updateSlot(a,{status:'confirmed'}),'confirmed')
+assert.equal(await updateSlot(l,{...slot,assigned_to:l}),'pending')
+const snapshot=(await query('select history_snapshot() as data'))[0].data
+assert.equal(snapshot.entries.length,122)
+assert.equal(snapshot.members.length,2)
+assert.ok(snapshot.entries.every(b=>!b.deleted_at&&!b.phone_encrypted))
+
 await run("set role authenticated;set test.uid='"+l+"';select toggle_artist('"+a+"');set test.uid='"+a+"'")
 assert.equal((await query("select * from bookings")).length,0)
 await run("reset role;update profiles set is_active=true,reminder_enabled=true,reminder_time=date_trunc('minute',now() at time zone 'Asia/Ho_Chi_Minh')::time where role='artist'")
-await run("update bookings set booking_date=(now() at time zone 'Asia/Ho_Chi_Minh')::date+1 where source_id is null and deleted_at is null;select tomorrow();select tomorrow()")
+await run("update bookings set assigned_to=(select id from profiles where role='artist'),booking_date=(now() at time zone 'Asia/Ho_Chi_Minh')::date+1 where source_id is null and deleted_at is null;select tomorrow();select tomorrow()")
 assert.equal((await query("select * from inbox where message like 'Lịch ngày mai%'")).length,1)
 console.log('DB OK')
 }catch(e){console.error(e.message,e.where,e.detail);process.exitCode=1}finally{await db.close()}

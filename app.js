@@ -11,7 +11,7 @@ const btn=(a,s,c='',title='')=>`<button type="button" data-a="${a}" class="${c}"
 const today=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'})
 const date=d=>new Date(d+'T12:00:00Z'),shift=(d,n)=>new Date(+date(d)+n*86400000).toISOString().slice(0,10),month=d=>d.slice(0,7),day=d=>+d.slice(8),fmt=d=>d.split('-').reverse().join('/'),week=d=>(date(d).getUTCDay()+6)%7
 const days=['Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy','Chủ nhật'],states={pending:'Chờ xác nhận',confirmed:'Đã xác nhận',completed:'Hoàn thành',cancelled:'Đã hủy'}
-let selected=today(),scope=0,offset=0,page=0,filter='',rows=[],team=[],me,stats={},channel,timer
+let selected=today(),scope=0,offset=0,page=0,filter='',rows=[],team=[],me,channel,timer
 const lead=()=>me.role==='lead',person=id=>team.find(x=>x.id===id),name=id=>esc(person(id)?.display_name||'Đã khóa'),color=id=>person(id)?.role==='lead'?'rose':'mint'
 const demoTeam=[{id:'1',display_name:'Thợ 1',role:'lead',is_active:true},{id:'2',display_name:'Thợ 2',role:'artist',is_active:true}]
 const samples=[['02','08','Hà My'],['05','14','Linh'],['08','10','Mai Anh'],['11','08','Quỳnh'],['14','09','Linh'],['18','13','Hà My'],['22','11','Trang'],['24','09','Mai Anh'],['26','09','Hà My'],['28','13','Ngọc'],['30','14','Minh Anh'],['31','14','Thảo Vy']]
@@ -44,12 +44,26 @@ async function refresh(){
  if(me?.id!==session.user.id)filter=session.user.id
  if(pushDay){selected=pushDay;filter='';page=0;pushDay=''}
  let m=month(selected)+'-01',start=shift(m,-week(m))
- let [members,data,counts,messages,bugs]=await Promise.all([check(db.from('profiles').select('*').order('role',{ascending:false}).order('display_name')),check(db.from('bookings').select('*').gte('booking_date',start).lt('booking_date',shift(start,42))),page===1?rpc('monthly',{m,worker:filter||null}):null,page===2?loadFeed():inbox,page===3?check(db.from('bug_reports').select('*').order('created_at',{ascending:false}).limit(30)):[]])
+ const inHistory=page===1
+ let members,data,messages=inbox,bugs=[]
+ if(inHistory){
+  const snapshot=await rpc('history_snapshot')
+  members=snapshot.members
+  data=snapshot.entries
+ }else{
+  [members,data,messages,bugs]=await Promise.all([
+   check(db.from('profiles').select('*').order('role',{ascending:false}).order('display_name')),
+   check(db.from('bookings').select('*').gte('booking_date',start).lt('booking_date',shift(start,42))),
+   page===2?loadFeed():inbox,
+   page===3?check(db.from('bug_reports').select('*').order('created_at',{ascending:false}).limit(30)):[]
+  ])
+ }
  if(rev!==revision||month(m)!==month(selected))return
  me=members.find(x=>x.id===session.user.id&&x.is_active)
  if(!me){rows=[];team=[];login();await db.auth.signOut({scope:'local'});throw Error('Tài khoản chưa được cấp quyền')}
- loadedMonth=month(m);team=members;rows=data;stats=counts;inbox=messages;reports=bugs
+ loadedMonth=inHistory?'all':month(m);team=members;rows=data;inbox=messages;reports=bugs
  if(!channel){
+  syncDevice().catch(()=>toast('Chưa đồng bộ được thông báo. Mở Cài đặt → Thông báo để thử lại.'))
   channel=db.channel('changes')
   for(const table of ['bookings','profiles','inbox'])channel.on('postgres_changes',{event:'*',schema:'public',table},scheduleSync)
   channel.subscribe()
@@ -61,6 +75,10 @@ const dotColor=id=>person(id)?.dot_color||(color(id)==='rose'?'#ca5285':'#239987
 const statusText=r=>r.status==='cancelled'&&(r.cancel_kind==='boom'||(!r.cancel_kind&&/\bboom\b/i.test(r.notes)))?'Boom':states[r.status]
 const ranges=['Tất cả','Hoàn thành','Chưa làm','Hủy/Boom','Chưa xác nhận','Đã xác nhận']
 function logView(history){
+ const stats={
+  total:history.filter(r=>r.status==='completed').length,
+  cancelled:history.filter(r=>r.status==='cancelled').length
+ }
  const filtered=history.filter(r=>[true,r.status==='completed',['confirmed','pending'].includes(r.status),r.status==='cancelled',r.status==='pending',r.status==='confirmed'][scope]).reverse()
  const pages=Math.ceil(filtered.length/5)
  offset=Math.max(0,Math.min(offset,pages-1))
@@ -69,7 +87,7 @@ function logView(history){
 
  <section class="history">${entries.map(r=>btn('open:'+r.id,`<div><b>${fmt(r.booking_date)}</b> <span class="range">${time(r)} – ${r.end_time.slice(0,5)}</span><div class="row">${bar(r.assigned_to)}${name(r.assigned_to)} · ${qty(r)}</div></div><small class="${r.status}">${statusText(r)}</small>`,'log')).join('')||'<p>Không có lịch hẹn phù hợp.</p>'}
  ${pages>1?`<div class="pager"><button data-a="turn:-1" aria-label="Trang trước" ${offset?'':'disabled'}>${icon('left')}</button><span>Trang ${offset+1} / ${pages} · ${filtered.length} lịch</span><button data-a="turn:1" aria-label="Trang sau" ${offset+1<pages?'':'disabled'}>${icon('right')}</button></div>`:''}</section>
- ${DEMO&&(!filter||filter==='1')?'<p>Ca minh họa của Thợ 1 không tính vào lịch sử và thống kê.</p>':''}`
+ ${DEMO&&(!historyWorker||historyWorker==='1')?'<p>Ca minh họa của Thợ 1 không tính vào lịch sử và thống kê.</p>':''}`
 }
 function chooseColor(){
  const palette=['#ca5285','#239987','#4276dc','#9355d0','#e17a1b','#bc3539']
@@ -116,10 +134,19 @@ function notices(){
  <section>${items||'<p>Không có thông báo phù hợp.</p>'}
  <div class="pager">${feedPage?btn('feedpage:-1','‹ Trước'):''}<span>Trang ${feedPage+1}</span>${feed.length>5?btn('feedpage:1','Sau ›'):''}</div></section>`
 }
+async function syncDevice(){
+ if(!db||!me||!navigator.serviceWorker||window.Notification?.permission!=='granted')return null
+ const reg=await navigator.serviceWorker.getRegistration()
+ const sub=await reg?.pushManager?.getSubscription()
+ if(sub){
+  const {endpoint,keys}=sub.toJSON()
+  await rpc('register_device',{ep:endpoint,k:keys})
+ }
+ return sub
+}
 async function reminderSettings(){
  const enabled=me.reminder_enabled!==false
- const reg=!DEMO&&navigator.serviceWorker&&await navigator.serviceWorker.getRegistration()
- const subscribed=await reg?.pushManager?.getSubscription()
+ const subscribed=await syncDevice()
  popup('Thông báo',`<form id="reminder">
  <label>Nhắc lịch ngày mai · Giờ Việt Nam<input name="at_time" type="time" required value="${reminderTime()}"></label>
  <div class="line"><b>${enabled?'Đang bật':'Đang tắt'}</b>${btn('toggleReminder',enabled?'Tắt nhắc lịch':'Bật nhắc lịch','border')}</div>
@@ -156,18 +183,33 @@ async function readNotice(id){
  await refresh()
  if(!id)toast('Đã đánh dấu tất cả đã đọc')
 }
-let historyDate=''
+let historyDate='',historyWorker=''
+function historyView(){
+ if(!DEMO&&loadedMonth!=='all')return '<p role="status">Đang tải lịch sử…</p>'
+ const all=rows.filter(r=>!r.sample&&isBooking(r)).sort((a,b)=>(a.booking_date+time(a)).localeCompare(b.booking_date+time(b)))
+ const matches=all.filter(r=>r.booking_date.startsWith(historyDate)&&(!historyWorker||r.assigned_to===historyWorker))
+ const dates=[...new Set(all.map(r=>r.booking_date))].reverse()
+ const months=[...new Set(dates.map(month))]
+ const option=(value,label,current)=>`<option value="${value}" ${value===current?'selected':''}>${label}</option>`
+ const byMonth=months.map(m=>option(m,m.slice(5)+'/'+m.slice(0,4),historyDate)).join('')
+ const byDay=dates.map(d=>option(d,fmt(d),historyDate)).join('')
+ return `<div class="historyFilters">
+ <label>Trạng thái<select id="historyStatus">${ranges.map((s,i)=>option(i,s,scope)).join('')}</select></label>
+ <label>Thợ<select id="historyWorker"><option value="">Tất cả</option>${team.map(t=>option(t.id,name(t.id),historyWorker)).join('')}</select></label>
+ <label>Ngày<select id="historyDate"><option value="">Tất cả</option><optgroup label="Theo tháng">${byMonth}</optgroup><optgroup label="Theo ngày">${byDay}</optgroup></select></label>
+ </div>${logView(matches)}`
+}
 document.addEventListener('change',event=>{
- if(event.target.id!=='historyDate')return
- historyDate=event.target.value
- if(historyDate)selected=historyDate
+ const {id,value}=event.target
+ if(id==='historyDate')historyDate=value
+ else if(id==='historyWorker')historyWorker=value
+ else if(id==='historyStatus')scope=Number(value)
+ else return
  offset=0
- refresh().catch(fail)
+ render()
 })
 function render(){
  let m=month(selected),first=m+'-01',start=shift(first,-week(first)),list=rows.filter(r=>!filter||r.assigned_to===filter).sort((a,b)=>(a.booking_date+time(a)).localeCompare(b.booking_date+time(b))),allOn=d=>list.filter(r=>r.booking_date===d),on=d=>allOn(d).filter(r=>r.status!=='cancelled')
- let history=list.filter(r=>month(r.booking_date)===m&&(!historyDate||page!==1||r.booking_date===historyDate)&&!r.sample&&isBooking(r)),done=history.filter(r=>isBooking(r)&&r.status==='completed')
- if(DEMO||!stats||historyDate)stats={total:done.length,guests:done.reduce((n,r)=>n+r.quantity,0),cancelled:history.filter(r=>r.status==='cancelled').length}
  let nav=tabs.map((n,i)=>(i===2&&lead()?btn('new',icon('plus'),'add','Tạo ca'):'')+btn('page:'+i,icon(['cal','history','bell','settings'][i])+n,i===page?'active':'')).join('')
  let period='Tháng '+Number(m.slice(5))+' năm '+m.slice(0,4)
  const agenda=d=>`<aside><div class="banner"><h2>${days[week(d)]}, ${day(d)} tháng ${+d.slice(5,7)}</h2><span>${on(d).reduce((n,r)=>n+r.quantity,0)} khách</span></div><div class="stack">${allOn(d).map(card).join('')||'<p>Không có ca hẹn</p>'}</div></aside>`
@@ -183,12 +225,11 @@ function render(){
  const sorted=[me,...team.filter(t=>t.id!==me.id)]
  main.innerHTML=`<header><section>${brand}<div class="row">${DEMO?'<small class="demo">Bản mẫu</small>':''}${btn('account',`<b class="avatar ${color(me.id)}">${esc(me.display_name.slice(0,1)+me.display_name.slice(-1))}</b><span>${name(me.id)}</span>${icon('down')}`,'profile','Tài khoản')}</div></section></header><nav>${nav}</nav>
  <article>${page?'<div class="title"><h1>'+tabs[page]+'</h1></div>':''}
- ${page===3?settings():page===2?notices():`
- <div class="${page?'historyFilters':''}"><div class="line tools"><div class="row">${btn('prev',icon('left'),'border','Trước')}<h2>${period}</h2>${btn('next',icon('right'),'border','Sau')}${btn('today','Hôm nay','border now')}</div></div>
+ ${page===3?settings():page===2?notices():page===1?historyView():`
+ <div><div class="line tools"><div class="row">${btn('prev',icon('left'),'border','Trước')}<h2>${period}</h2>${btn('next',icon('right'),'border','Sau')}${btn('today','Hôm nay','border now')}</div></div>
  <div class="filters">${sorted.map(t=>btn('filter:'+t.id,bar(t.id)+name(t.id),filter===t.id?'selected':'')).join('')+btn('filter:','Tất cả',!filter?'selected':'')}</div>
- ${page?` <div class="scopes">${ranges.map((x,i)=>btn('scope:'+i,x,scope===i?'chosen':'')).join('')}</div>
- <div class="line dayFilter"><label>Lọc ngày<input type="date" id="historyDate" value="${historyDate}"></label>${btn('whole','Cả tháng','border')}</div>`:''}</div>
- ${db&&loadedMonth!==m?'<p role="status">Đang tải lịch…</p>':page?logView(history):`<div class="layout"><section class="grid">${days.map((x,i)=>'<div class="weekday">'+(i===6?'CN':'T'+(i+2))+'</div>').join('')}${grid}</section>${agenda(selected)}</div>`}`}
+ </div>
+ ${db&&loadedMonth!==m?'<p role="status">Đang tải lịch…</p>':`<div class="layout"><section class="grid">${days.map((x,i)=>'<div class="weekday">'+(i===6?'CN':'T'+(i+2))+'</div>').join('')}${grid}</section>${agenda(selected)}</div>`}`}
  </article>`
 
 }
@@ -233,15 +274,21 @@ function edit(r={}){
  const hint=document.createElement('div')
  hint.className='hint'
  $('#statusField').after(hint)
- f.assigned_to.onchange=()=>{
+ function showAssignment(){
+  const moved=r.id&&(
+   r.booking_date!==f.booking_date.value||r.assigned_to!==f.assigned_to.value||
+   time(r)!==f.start_time.value||r.end_time.slice(0,5)!==f.end_time.value
+  )
+  const reconfirm=moved&&['confirmed','pending'].includes(r.status)
   const delegated=f.assigned_to.value!==me.id
   f.phone.classList.toggle('masked',delegated)
-  status.disabled=delegated
-  $('#statusField').hidden=delegated
-  hint.hidden=!delegated
-  hint.textContent=r.assigned_to===f.assigned_to.value?statusText(r):'Chờ xác nhận · Gửi thông báo khi lưu'
+  status.disabled=delegated||reconfirm
+  $('#statusField').hidden=delegated||reconfirm
+  hint.hidden=!delegated&&!reconfirm
+  hint.textContent=reconfirm?'Đổi lịch · Cần xác nhận lại':r.assigned_to===f.assigned_to.value?statusText(r):'Chờ xác nhận · Gửi thông báo khi lưu'
  }
- f.assigned_to.onchange()
+ f.addEventListener('change',showAssignment)
+ showAssignment()
 }
 let opened
 function detail(r){
@@ -267,6 +314,7 @@ async function save(data){
  if(data.assigned_to&&data.assigned_to!==me.id)r.status=old?.assigned_to===r.assigned_to?old.status:'pending'
  if(r.status!=='cancelled')r.cancel_kind=null
  const moved=!old||['assigned_to','booking_date','start_time','end_time'].some(k=>old[k]!==r[k])
+ if(old&&moved&&['pending','confirmed'].includes(old.status)&&r.status!=='cancelled')r.status='pending'
  if((moved||old?.status==='cancelled')&&r.status!=='cancelled'&&rows.some(x=>x.id!==r.id&&x.assigned_to===r.assigned_to&&x.booking_date===r.booking_date&&x.status!=='cancelled'&&(!x.start_time||time(x)<r.end_time.slice(0,5)&&time(r)<x.end_time.slice(0,5))))throw Error('Trùng lịch hoặc ngày nghỉ của thợ')
  rows=rows.filter(x=>x.id!==r.id).concat(r)
  localStorage.ameeData=JSON.stringify(rows)
@@ -294,7 +342,7 @@ async function action(a,id){
  case 'retry':return refresh()
  case 'close':return modal.close()
  case 'demo':if(DEMO)return demo();return
- case 'page':feedPage=0;readFilter='all';page=+id;scope=0;window.scrollTo(0,0);break
+ case 'page':historyWorker='';feedPage=0;readFilter='all';page=+id;scope=0;window.scrollTo(0,0);break
  case 'date':selected=id;break
  case 'today':selected=today();break
  case 'filter':filter=id;break
@@ -355,10 +403,7 @@ async function action(a,id){
  await rpc('register_device',{ep:endpoint,k:keys});modal.close();return toast('Đã bật thông báo')}
  }
  if(db&&['date','today','next','prev','page','scope','filter'].includes(a)){
-  if(page<2&&loadedMonth===month(selected)){
-   if(page===0||a==='scope')return render()
-   stats=null
-  }
+  if(page===0&&loadedMonth===month(selected))return render()
   render()
  }
  await refresh()
