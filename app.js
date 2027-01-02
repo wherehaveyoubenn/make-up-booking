@@ -147,12 +147,22 @@ async function syncDevice(){
 async function reminderSettings(){
  const enabled=me.reminder_enabled!==false
  const subscribed=await syncDevice()
- popup('Thông báo',`<form id="reminder">
- <label>Nhắc lịch ngày mai · Giờ Việt Nam<input name="at_time" type="time" required value="${reminderTime()}"></label>
- <div class="line"><b>${enabled?'Đang bật':'Đang tắt'}</b>${btn('toggleReminder',enabled?'Tắt nhắc lịch':'Bật nhắc lịch','border')}</div>
+ const deviceActions=DEMO?'<small>Bản mẫu</small>':subscribed
+  ?btn('selftest','Gửi tin thử','border')+btn('unpush','Tắt trên máy này','border')
+  :btn('push','Bật thông báo','primary')
+ popup('Thông báo',`<div class="notificationSettings">
+ <form id="reminder">
+ <h3>Nhắc lịch ngày mai</h3>
+ <label for="reminderTime">Giờ nhắc<small>Giờ Việt Nam</small></label>
+ <input id="reminderTime" name="at_time" type="time" required value="${reminderTime()}">
+ <div class="reminderState">Trạng thái<strong>${enabled?'Đang bật':'Đang tắt'}</strong></div>
+ ${btn('toggleReminder',enabled?'Tắt nhắc lịch':'Bật nhắc lịch','border')}
  <button class="primary">Lưu giờ nhắc</button></form>
- <b>Thông báo trên iPhone</b><p>Mở app từ Màn hình chính để nhận tin khi có thay đổi ca và nhắc lịch.</p>
- ${DEMO?'Bản mẫu':subscribed?btn('unpush','Tắt trên máy này','border')+btn('selftest','Gửi tin thử','border'):btn('push','Bật thông báo','primary')}`)
+ <div class="deviceSettings">
+ <h3>Thông báo trên iPhone</h3>
+ <p>Mở Amee từ Màn hình chính để nhận thông báo về ca và lịch ngày mai.</p>
+ ${deviceActions}
+ </div></div>`)
 }
 async function updateReminder(enabled){
  const form=$('#reminder')

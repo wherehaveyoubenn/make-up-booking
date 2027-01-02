@@ -271,3 +271,41 @@ dialog:has(#edit) {padding:16px}
 .historyBounds {grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .historyBounds input {padding:6px;color:var(--text);border-color:var(--line)}
 .periodCaption {color:var(--grey);font-size:13px;margin:-4px 0 12px}
+
+nav button:not(.add) {
+  gap: 2px;
+  padding: 0;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+}
+nav button:not(.add) svg {
+  width: 38px;
+  height: 38px;
+  padding: 8px;
+  border-radius: 50%;
+  transition: background-color .15s;
+}
+nav button.active svg {background: #f9dce8}
+:root[data-theme=dark] nav button.active svg {background: #60364c}
+nav button:not(.add):active svg {background: var(--accent)}
+@media (hover:hover) {
+  nav button:not(.add,.active):hover svg {background: var(--accent)}
+}
+.notificationSettings {margin-top:16px;text-align:center}
+#reminder,.deviceSettings {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:center;
+  gap:12px;
+  margin:0;
+}
+.notificationSettings h3,.notificationSettings p,
+.notificationSettings .primary,.deviceSettings small {grid-column:1/-1;margin:0}
+.notificationSettings h3 {font-size:16px;color:var(--wine)}
+#reminder label,.reminderState {display:grid;gap:4px;justify-items:center}
+#reminder small,.reminderState strong {font-size:13px;color:var(--grey)}
+#reminder input {width:100%;text-align:center;justify-content:center;padding:6px}
+#reminder input::-webkit-date-and-time-value {text-align:center;margin:auto}
+.notificationSettings button {width:100%;padding:8px 5px;align-self:stretch}
+.deviceSettings {margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.deviceSettings p {font-size:13px;max-width:32ch;justify-self:center}
